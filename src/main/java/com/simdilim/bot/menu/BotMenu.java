@@ -6,16 +6,16 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 
 public class BotMenu extends AbstractContainerMenu {
     private final BotEntity bot;
 
     public BotMenu(int id, Inventory playerInventory, FriendlyByteBuf buf) {
-        this(id, playerInventory, findBot(playerInventory, buf.readVarInt()));
+        this(id, playerInventory, findBot(playerInventory, buf.readInt()));
     }
 
     public BotMenu(int id, Inventory playerInventory, BotEntity bot) {

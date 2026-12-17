@@ -5,18 +5,19 @@ import com.simdilim.bot.menu.BotMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterMenuScreensEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
-@Mod.EventBusSubscriber(modid = SimdilimBot.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@Mod.EventBusSubscriber(modid = SimdilimBot.MOD_ID, value = Dist.CLIENT)
 public class BotClient {
     @SubscribeEvent
-    public static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(SimdilimBot.BOT_MENU.get(), BotScreen::new);
+    public static void clientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> MenuScreens.register(SimdilimBot.BOT_MENU.get(), BotScreen::new));
     }
 
     public static class BotScreen extends AbstractContainerScreen<BotMenu> {
@@ -55,6 +56,14 @@ public class BotClient {
             if (this.minecraft != null && this.minecraft.player != null) {
                 this.minecraft.player.connection.sendCommand("bot stop " + menu.getBot().getId());
             }
+        }
+
+        @Override
+        protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+            graphics.fill(this.leftPos, this.topPos, this.leftPos + this.imageWidth,
+                    this.topPos + this.imageHeight, 0xFF202A33);
+            graphics.fill(this.leftPos + 3, this.topPos + 3, this.leftPos + this.imageWidth - 3,
+                    this.topPos + this.imageHeight - 3, 0xFFCED8DE);
         }
 
         @Override

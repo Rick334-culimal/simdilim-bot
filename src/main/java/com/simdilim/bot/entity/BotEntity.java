@@ -2,12 +2,13 @@ package com.simdilim.bot.entity;
 
 import com.simdilim.bot.SimdilimBot;
 import com.simdilim.bot.menu.BotMenu;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
@@ -28,9 +29,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.NetworkHooks;
-import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
 
 import java.util.Locale;
@@ -76,18 +77,18 @@ public class BotEntity extends PathfinderMob {
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (!level().isClientSide && player.isShiftKeyDown()) {
+        if (!level().isClientSide() && player.isShiftKeyDown()) {
             if (player instanceof ServerPlayer serverPlayer) {
-                NetworkHooks.openScreen(serverPlayer,
+                serverPlayer.openMenu(
                         new SimpleMenuProvider((id, inv, p) -> new BotMenu(id, inv, BotEntity.this),
                                 Component.literal("Şimdilim Bot")),
                         buf -> buf.writeInt(this.getId()));
             }
             return InteractionResult.SUCCESS;
         }
-        if (!level().isClientSide) {
+        if (!level().isClientSide()) {
             this.owner = player;
-            player.sendSystemMessage(Component.literal("§bŞimdilim Bot: §fGörev bekleniyor."));
+            player.displayClientMessage(Component.literal("§bŞimdilim Bot: §fGörev bekleniyor."), false);
         }
         return InteractionResult.SUCCESS;
     }
@@ -108,14 +109,14 @@ public class BotEntity extends PathfinderMob {
     public void stopTask() {
         setTask("");
         if (owner != null) {
-            owner.sendSystemMessage(Component.literal("§cBot durduruldu."));
+            owner.displayClientMessage(Component.literal("§cBot durduruldu."), false);
         }
     }
 
     @Override
     public void aiStep() {
         super.aiStep();
-        if (level().isClientSide) return;
+        if (level().isClientSide()) return;
 
         autoEat();
         autoEquip();
@@ -202,7 +203,9 @@ public class BotEntity extends PathfinderMob {
                 .stream().min((a, b) -> Double.compare(distanceToSqr(a), distanceToSqr(b)))
                 .ifPresent(target -> {
                     this.getNavigation().moveTo(target, 1.25D);
-                    if (distanceToSqr(target) < 5.0D) this.doHurtTarget(target);
+                    if (distanceToSqr(target) < 5.0D && level() instanceof ServerLevel serverLevel) {
+                        this.doHurtTarget(serverLevel, target);
+                    }
                 });
     }
 
@@ -244,21 +247,16 @@ public class BotEntity extends PathfinderMob {
     }
 
     @Override
-    public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
-        tag.putString("Task", getTask());
-        CompoundTag inventoryTag = new CompoundTag();
-        inventoryTag.put("Items", inventory.createTag());
-        tag.put("BotInventory", inventoryTag);
+    public void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putString("Task", getTask());
+        ContainerHelper.saveAllItems(output, inventory.getItems());
     }
 
     @Override
-    public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag);
-        setTask(tag.getString("Task"));
-        if (tag.contains("BotInventory")) {
-            CompoundTag inventoryTag = tag.getCompound("BotInventory");
-            inventory.fromTag(inventoryTag.getList("Items", 10));
-        }
+    public void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        setTask(input.getString("Task").orElse(""));
+        ContainerHelper.loadAllItems(input, inventory.getItems());
     }
 }
