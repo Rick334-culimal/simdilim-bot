@@ -1,6 +1,6 @@
 # Simdilim Bot
 
-Minecraft Forge 1.21.10 companion bot with a compact command-and-inventory panel.
+Minecraft Forge 1.21.11 companion bot with a compact command-and-inventory panel.
 
 ## Features
 

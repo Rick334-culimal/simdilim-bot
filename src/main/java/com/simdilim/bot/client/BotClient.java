@@ -7,8 +7,17 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.state.ZombieRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -18,6 +27,48 @@ public class BotClient {
     @SubscribeEvent
     public static void clientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> MenuScreens.register(SimdilimBot.BOT_MENU.get(), BotScreen::new));
+    }
+
+    @SubscribeEvent
+    public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(SimdilimBot.BOT.get(), BotRenderer::new);
+    }
+
+    public static class BotRenderState extends ZombieRenderState {
+    }
+
+    public static class BotRenderer extends HumanoidMobRenderer<com.simdilim.bot.entity.BotEntity,
+            BotRenderState, HumanoidModel<BotRenderState>> {
+        private static final Identifier TEXTURE =
+                Identifier.fromNamespaceAndPath(SimdilimBot.MOD_ID, "textures/entity/bot.png");
+
+        public BotRenderer(EntityRendererProvider.Context context) {
+            super(context,
+                    new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)),
+                    0.5F);
+
+            ArmorModelSet<HumanoidModel<BotRenderState>> armor =
+                    ArmorModelSet.bake(ModelLayers.ZOMBIE_ARMOR,
+                            context.getModelSet(),
+                            HumanoidModel::new);
+            this.addLayer(new HumanoidArmorLayer<>(this, armor, context.getEquipmentRenderer()));
+        }
+
+        @Override
+        public BotRenderState createRenderState() {
+            return new BotRenderState();
+        }
+
+        @Override
+        public void extractRenderState(com.simdilim.bot.entity.BotEntity entity,
+                                       BotRenderState state, float partialTicks) {
+            super.extractRenderState(entity, state, partialTicks);
+        }
+
+        @Override
+        public Identifier getTextureLocation(BotRenderState state) {
+            return TEXTURE;
+        }
     }
 
     public static class BotScreen extends AbstractContainerScreen<BotMenu> {
