@@ -5,7 +5,7 @@ import com.simdilim.bot.menu.BotMenu;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.Item;
@@ -41,7 +41,7 @@ public class SimdilimBot {
                     .sized(0.65f, 1.95f)
                     .clientTrackingRange(10)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE,
-                            ResourceLocation.fromNamespaceAndPath(MOD_ID, "bot"))));
+                            Identifier.fromNamespaceAndPath(MOD_ID, "bot"))));
 
     public static final RegistryObject<Item> BOT_SPAWN_EGG = ITEMS.register("bot_spawn_egg",
             () -> new SpawnEggItem(new Item.Properties()
@@ -71,7 +71,7 @@ public class SimdilimBot {
     }
 
     private void creativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey().location().getNamespace().equals("minecraft")) {
+        if (event.getTabKey().identifier().getNamespace().equals("minecraft")) {
             event.accept(BOT_SPAWN_EGG);
         }
     }
