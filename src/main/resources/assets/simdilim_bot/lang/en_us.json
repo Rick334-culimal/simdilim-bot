@@ -1,0 +1,10 @@
+{
+  "itemGroup.simdilim_bot": "Simdilim Bot",
+  "entity.simdilim_bot.bot": "Simdilim Bot",
+  "item.simdilim_bot.bot_spawn_egg": "Simdilim Bot Spawn Egg",
+  "screen.simdilim_bot.command": "Bot Command",
+  "screen.simdilim_bot.inventory": "Bot Inventory",
+  "screen.simdilim_bot.execute": "Execute",
+  "screen.simdilim_bot.stop": "Stop",
+  "screen.simdilim_bot.status": "Status"
+}

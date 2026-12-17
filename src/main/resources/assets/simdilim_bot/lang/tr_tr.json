@@ -1,0 +1,10 @@
+{
+  "itemGroup.simdilim_bot": "Simdilim Bot",
+  "entity.simdilim_bot.bot": "Şimdilim Bot",
+  "item.simdilim_bot.bot_spawn_egg": "Şimdilim Bot Çağırma Yumurtası",
+  "screen.simdilim_bot.command": "Bot Komutu",
+  "screen.simdilim_bot.inventory": "Bot Envanteri",
+  "screen.simdilim_bot.execute": "Çalıştır",
+  "screen.simdilim_bot.stop": "Dur",
+  "screen.simdilim_bot.status": "Durum"
+}
