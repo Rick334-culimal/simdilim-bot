@@ -695,34 +695,6 @@ public class BotEntity extends Monster implements Enemy {
             }
         }
 
-        private void excavateNextBlock() {
-            if (excavationStart == null || isInventoryFull()) {
-                if (isInventoryFull()) stopTask();
-                return;
-            }
-            int total = excavationWidth * excavationLength * excavationHeight;
-            if (excavationProgress >= total) {
-                completeTask();
-                return;
-            }
-            int index = excavationProgress;
-            int yOffset = index / (excavationWidth * excavationLength);
-            int zOffset = (index / excavationWidth) % excavationLength;
-            int xOffset = index % excavationWidth;
-            BlockPos found = excavationStart.offset(xOffset, -yOffset, zOffset);
-            var state = level().getBlockState(found);
-            if (state.isAir() || level().getBlockEntity(found) != null || state.getBlock() == net.minecraft.world.level.block.Blocks.BEDROCK ||
-                    state.getBlock() == net.minecraft.world.level.block.Blocks.LAVA ||
-                    state.getBlock() == net.minecraft.world.level.block.Blocks.WATER) {
-                excavationProgress++;
-                return;
-            }
-            this.getNavigation().moveTo(found.getX() + 0.5D, found.getY(), found.getZ() + 0.5D, 1.1D);
-            if (distanceToSqr(Vec3.atCenterOf(found)) >= 16.0D) return;
-            Block.dropResources(state, level(), found, level().getBlockEntity(found), this, getMainHandItem());
-            level().destroyBlock(found, false, this);
-            excavationProgress++;
-        }
         if (found == null) return;
         this.getNavigation().moveTo(found.getX() + 0.5D, found.getY(), found.getZ() + 0.5D, 1.1D);
         if (distanceToSqr(Vec3.atCenterOf(found)) < 16.0D) {
@@ -730,6 +702,36 @@ public class BotEntity extends Monster implements Enemy {
             Block.dropResources(state, level(), found, level().getBlockEntity(found), this, getMainHandItem());
             level().destroyBlock(found, false, this);
         }
+    }
+
+    private void excavateNextBlock() {
+        if (excavationStart == null || isInventoryFull()) {
+            if (isInventoryFull()) stopTask();
+            return;
+        }
+        int total = excavationWidth * excavationLength * excavationHeight;
+        if (excavationProgress >= total) {
+            completeTask();
+            return;
+        }
+        int index = excavationProgress;
+        int yOffset = index / (excavationWidth * excavationLength);
+        int zOffset = (index / excavationWidth) % excavationLength;
+        int xOffset = index % excavationWidth;
+        BlockPos found = excavationStart.offset(xOffset, -yOffset, zOffset);
+        var state = level().getBlockState(found);
+        if (state.isAir() || level().getBlockEntity(found) != null
+                || state.getBlock() == net.minecraft.world.level.block.Blocks.BEDROCK
+                || state.getBlock() == net.minecraft.world.level.block.Blocks.LAVA
+                || state.getBlock() == net.minecraft.world.level.block.Blocks.WATER) {
+            excavationProgress++;
+            return;
+        }
+        this.getNavigation().moveTo(found.getX() + 0.5D, found.getY(), found.getZ() + 0.5D, 1.1D);
+        if (distanceToSqr(Vec3.atCenterOf(found)) >= 16.0D) return;
+        Block.dropResources(state, level(), found, level().getBlockEntity(found), this, getMainHandItem());
+        level().destroyBlock(found, false, this);
+        excavationProgress++;
     }
 
     private void exploreAround() {
