@@ -14,6 +14,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -107,8 +108,7 @@ public class BotEntity extends Monster implements Enemy {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.15D, true));
-        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Monster.class, true,
-                target -> target != this && target.isAlive()));
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Monster.class, true));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
@@ -420,7 +420,11 @@ public class BotEntity extends Monster implements Enemy {
         if (damaged && getHealth() <= getMaxHealth() * 0.35F) {
             stopTask();
             mode = "wait";
-            this.getNavigation().moveAwayFrom(source.getEntity(), 12.0D, 1.25D);
+            Entity attacker = source.getEntity();
+            if (attacker != null) {
+                Vec3 away = position().subtract(attacker.position()).normalize().scale(12.0D);
+                this.getNavigation().moveTo(position().x + away.x, position().y, position().z + away.z, 1.25D);
+            }
         }
         return damaged;
     }
