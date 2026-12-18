@@ -57,6 +57,58 @@ public final class BotCommands {
                                     return 1;
                                 }))));
 
+        root.then(Commands.literal("taskcustom")
+                .then(Commands.argument("id", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("item", StringArgumentType.word())
+                                .then(Commands.argument("target", IntegerArgumentType.integer(1, 100000))
+                                        .then(Commands.argument("priority", IntegerArgumentType.integer(0, 10))
+                                                .executes(ctx -> {
+                                                    BotEntity bot = findBot(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id"));
+                                                    if (bot == null) return 0;
+                                                    bot.setCustomTask(
+                                                            StringArgumentType.getString(ctx, "item"),
+                                                            IntegerArgumentType.getInteger(ctx, "target"),
+                                                            IntegerArgumentType.getInteger(ctx, "priority"));
+                                                    return 1;
+                                                }))))));
+
+        root.then(Commands.literal("excavate")
+                .then(Commands.argument("id", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("width", IntegerArgumentType.integer(1, 128))
+                                .then(Commands.argument("length", IntegerArgumentType.integer(1, 128))
+                                        .then(Commands.argument("height", IntegerArgumentType.integer(1, 64))
+                                                .executes(ctx -> {
+                                                    BotEntity bot = findBot(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id"));
+                                                    if (bot == null) return 0;
+                                                    bot.configureExcavation(
+                                                            IntegerArgumentType.getInteger(ctx, "width"),
+                                                            IntegerArgumentType.getInteger(ctx, "length"),
+                                                            IntegerArgumentType.getInteger(ctx, "height"));
+                                                    bot.startExcavation();
+                                                    return 1;
+                                                }))))));
+
+        root.then(Commands.literal("equipment")
+                .then(Commands.argument("id", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("setting", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    BotEntity bot = findBot(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id"));
+                                    if (bot == null) return 0;
+                                    String setting = StringArgumentType.getString(ctx, "setting");
+                                    bot.toggleEquipmentSetting(setting);
+                                    return 1;
+                                }))));
+
+        root.then(Commands.literal("death")
+                .then(Commands.argument("id", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("policy", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    BotEntity bot = findBot(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id"));
+                                    if (bot == null) return 0;
+                                    bot.setDeathPolicy(StringArgumentType.getString(ctx, "policy"));
+                                    return 1;
+                                }))));
+
         root.then(Commands.literal("transfer")
                 .then(Commands.argument("id", IntegerArgumentType.integer(1))
                         .then(Commands.argument("slot", IntegerArgumentType.integer(0, 26))

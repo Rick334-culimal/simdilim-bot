@@ -86,6 +86,12 @@ public class BotClient {
 
     public static class BotScreen extends AbstractContainerScreen<BotMenu> {
         private EditBox command;
+        private EditBox customItemBox;
+        private EditBox customTargetBox;
+        private EditBox customPriorityBox;
+        private EditBox excavationWidthBox;
+        private EditBox excavationLengthBox;
+        private EditBox excavationHeightBox;
         private final List<ButtonView> buttonViews = new ArrayList<>();
         private int selectedInventorySlot = -1;
         private int selectedTask;
@@ -95,7 +101,7 @@ public class BotClient {
         public BotScreen(BotMenu menu, net.minecraft.world.entity.player.Inventory inventory, Component title) {
             super(menu, inventory, title);
             this.imageWidth = 300;
-            this.imageHeight = 230;
+            this.imageHeight = 250;
         }
 
         @Override
@@ -106,6 +112,10 @@ public class BotClient {
             switch (this.menu.getPage()) {
                 case 1 -> initInventoryPage();
                 case 2 -> initTasksPage();
+                case 3 -> initEquipmentPage();
+                case 4 -> initDeathPage();
+                case 5 -> initCustomTaskPage();
+                case 6 -> initExcavationPage();
                 default -> initMainPage();
             }
         }
@@ -120,7 +130,7 @@ public class BotClient {
             addButton("GÖREVLER", Items.WRITABLE_BOOK, 156, 88, 132, 34,
                     () -> changePage(2));
             addButton("MOD", Items.REDSTONE_TORCH, 12, 130, 132, 34,
-                    () -> sendBotCommand("control", "mode"));
+                    () -> changePage(3));
             addButton("KAPAT", Items.BARRIER, 156, 130, 132, 34,
                     () -> onClose());
             this.command = new EditBox(this.font, this.leftPos + 12, this.topPos + 181, 216, 20,
@@ -142,6 +152,81 @@ public class BotClient {
                     () -> changePage(0));
         }
 
+        private void initEquipmentPage() {
+            String[][] settings = {
+                    {"helmet", "KASK"}, {"chest", "GÖĞÜSLÜK"},
+                    {"leggings", "PANTOLON"}, {"boots", "AYAKKABI"},
+                    {"sword", "KILIÇ"}, {"pickaxe", "KAZMA"},
+                    {"axe", "BALTA"}, {"shield", "KALKAN"},
+                    {"food", "YİYECEK"}, {"bestArmor", "EN İYİ ZIRH"},
+                    {"bestWeapon", "EN İYİ SİLAH"}, {"bestTools", "EN İYİ ALET"}
+            };
+            for (int i = 0; i < settings.length; i++) {
+                int row = i / 2;
+                int column = i % 2;
+                String key = settings[i][0];
+                String label = settings[i][1];
+                addButton(label, Items.IRON_CHESTPLATE, 12 + column * 144, 36 + row * 31, 132, 27,
+                        () -> sendBotCommand("equipment", key));
+            }
+            addButton("ÖLÜM AYARLARI", Items.TOTEM_OF_UNDYING, 12, 194, 132, 26,
+                    () -> changePage(4));
+            addButton("GERİ", Items.ARROW, 156, 194, 132, 26,
+                    () -> changePage(0));
+        }
+
+        private void initDeathPage() {
+            addButton("EŞYALARI DÜŞÜR", Items.ITEM_FRAME, 12, 48, 276, 34,
+                    () -> sendBotCommand("death", "drop"));
+            addButton("EŞYALARI KORU", Items.TOTEM_OF_UNDYING, 12, 88, 276, 34,
+                    () -> sendBotCommand("death", "keep"));
+            addButton("SEÇİLİLERİ KORU", Items.CHEST, 12, 128, 276, 34,
+                    () -> sendBotCommand("death", "selected"));
+            addButton("GERİ", Items.ARROW, 12, 194, 276, 26,
+                    () -> changePage(3));
+        }
+
+        private void initCustomTaskPage() {
+            customItemBox = new EditBox(this.font, this.leftPos + 12, this.topPos + 48, 276, 20,
+                    Component.literal("Eşya"));
+            customItemBox.setValue(menu.getBot().getCustomItem());
+            customItemBox.setHint(Component.literal("örnek: diamond, iron, oak_log"));
+            this.addRenderableWidget(customItemBox);
+            customTargetBox = new EditBox(this.font, this.leftPos + 12, this.topPos + 82, 276, 20,
+                    Component.literal("Hedef"));
+            customTargetBox.setValue(String.valueOf(menu.getBot().getCustomTarget()));
+            this.addRenderableWidget(customTargetBox);
+            customPriorityBox = new EditBox(this.font, this.leftPos + 12, this.topPos + 116, 276, 20,
+                    Component.literal("Öncelik"));
+            customPriorityBox.setValue("1");
+            this.addRenderableWidget(customPriorityBox);
+            addButton("GÖREVİ BAŞLAT", Items.LIME_DYE, 12, 150, 276, 30,
+                    this::startCustomTask);
+            addButton("GERİ", Items.ARROW, 12, 194, 276, 26,
+                    () -> changePage(2));
+        }
+
+        private void initExcavationPage() {
+            excavationWidthBox = new EditBox(this.font, this.leftPos + 12, this.topPos + 48, 276, 20,
+                    Component.literal("Genişlik"));
+            excavationWidthBox.setValue("4");
+            this.addRenderableWidget(excavationWidthBox);
+            excavationLengthBox = new EditBox(this.font, this.leftPos + 12, this.topPos + 82, 276, 20,
+                    Component.literal("Uzunluk"));
+            excavationLengthBox.setValue("4");
+            this.addRenderableWidget(excavationLengthBox);
+            excavationHeightBox = new EditBox(this.font, this.leftPos + 12, this.topPos + 116, 276, 20,
+                    Component.literal("Yükseklik"));
+            excavationHeightBox.setValue("4");
+            this.addRenderableWidget(excavationHeightBox);
+            addButton("BAŞLANGICI AYARLA VE BAŞLAT", Items.DIAMOND_PICKAXE, 12, 150, 276, 30,
+                    this::startExcavation);
+            addButton("DURDUR", Items.RED_DYE, 12, 194, 132, 26,
+                    () -> sendBotCommand("control", "stop"));
+            addButton("GERİ", Items.ARROW, 156, 194, 132, 26,
+                    () -> changePage(2));
+        }
+
         private void initTasksPage() {
             int woodProgress = Math.min(menu.getBot().getWoodCount(), 32);
             int stoneProgress = Math.min(menu.getBot().getStoneCount(), 64);
@@ -157,7 +242,11 @@ public class BotClient {
                     this::startSelectedTask);
             addButton("GÖREVİ DURDUR", Items.RED_DYE, 156, 157, 132, 30,
                     () -> sendBotCommand("control", "stop"));
-            addButton("GERİ", Items.ARROW, 12, 193, 276, 26,
+            addButton("ÖZEL GÖREV", Items.WRITABLE_BOOK, 12, 193, 132, 26,
+                    () -> changePage(5));
+            addButton("ALAN KAZMA", Items.DIAMOND_PICKAXE, 156, 193, 132, 26,
+                    () -> changePage(6));
+            addButton("GERİ", Items.ARROW, 12, 220, 276, 10,
                     () -> changePage(0));
         }
 
@@ -197,6 +286,52 @@ public class BotClient {
             sendBotCommand("task", task);
         }
 
+        private void startCustomTask() {
+            if (customItemBox == null || customTargetBox == null || customPriorityBox == null) return;
+            String item = customItemBox.getValue().trim();
+            int target;
+            int priority;
+            try {
+                target = Integer.parseInt(customTargetBox.getValue().trim());
+                priority = Integer.parseInt(customPriorityBox.getValue().trim());
+            } catch (NumberFormatException exception) {
+                message("Hedef ve öncelik sayı olmalı.");
+                return;
+            }
+            if (item.isEmpty()) {
+                message("Toplanacak eşya yaz.");
+                return;
+            }
+            sendRawCommand("bot taskcustom " + menu.getBot().getId() + " " +
+                    item.replaceAll("[^a-zA-Z0-9_]", "") + " " +
+                    Math.max(1, Math.min(100000, target)) + " " +
+                    Math.max(0, Math.min(10, priority)));
+        }
+
+        private void startExcavation() {
+            int width;
+            int length;
+            int height;
+            try {
+                width = Integer.parseInt(excavationWidthBox.getValue().trim());
+                length = Integer.parseInt(excavationLengthBox.getValue().trim());
+                height = Integer.parseInt(excavationHeightBox.getValue().trim());
+            } catch (NumberFormatException exception) {
+                message("Genişlik, uzunluk ve yükseklik sayı olmalı.");
+                return;
+            }
+            sendRawCommand("bot excavate " + menu.getBot().getId() + " " +
+                    Math.max(1, Math.min(128, width)) + " " +
+                    Math.max(1, Math.min(128, length)) + " " +
+                    Math.max(1, Math.min(64, height)));
+        }
+
+        private void sendRawCommand(String command) {
+            if (minecraft != null && minecraft.player != null) {
+                minecraft.player.connection.sendCommand(command);
+            }
+        }
+
         private void transferSelected(String action) {
             if (selectedInventorySlot < 0) {
                 message("Önce bot envanterinden bir eşya seç.");
@@ -214,6 +349,10 @@ public class BotClient {
                         ? "bot command " + menu.getBot().getId() + " " + value
                         : root.equals("task")
                         ? "bot task " + menu.getBot().getId() + " " + value
+                        : root.equals("equipment")
+                        ? "bot equipment " + menu.getBot().getId() + " " + value
+                        : root.equals("death")
+                        ? "bot death " + menu.getBot().getId() + " " + value
                         : "bot control " + menu.getBot().getId() + " " + value;
                 this.minecraft.player.connection.sendCommand(command);
             }
@@ -266,6 +405,10 @@ public class BotClient {
             String title = switch (menu.getPage()) {
                 case 1 -> "BOT ENVANTERİ";
                 case 2 -> "BOT GÖREV MERKEZİ";
+                case 3 -> "EKİPMAN YÖNETİMİ";
+                case 4 -> "ÖLÜM VE EŞYA YÖNETİMİ";
+                case 5 -> "ÖZEL GÖREV OLUŞTUR";
+                case 6 -> "ALAN KAZMA";
                 default -> "SIMDILIM BOT";
             };
             graphics.drawString(font, title, leftPos + 12, topPos + 12, 0xFFFFFFFF, false);
@@ -282,6 +425,22 @@ public class BotClient {
                     label = "ODUN TOPLA  " + Math.min(menu.getBot().getWoodCount(), 32) + "/32";
                 } else if (menu.getPage() == 2 && label.startsWith("TAŞ KAZ")) {
                     label = "TAŞ KAZ  " + Math.min(menu.getBot().getStoneCount(), 64) + "/64";
+                } else if (menu.getPage() == 3) {
+                    label = switch (label) {
+                        case "KASK" -> "KASK " + (menu.getBot().isHelmetAllowed() ? "AÇIK" : "KAPALI");
+                        case "GÖĞÜSLÜK" -> "GÖĞÜSLÜK " + (menu.getBot().isChestAllowed() ? "AÇIK" : "KAPALI");
+                        case "PANTOLON" -> "PANTOLON " + (menu.getBot().isLeggingsAllowed() ? "AÇIK" : "KAPALI");
+                        case "AYAKKABI" -> "AYAKKABI " + (menu.getBot().isBootsAllowed() ? "AÇIK" : "KAPALI");
+                        case "KILIÇ" -> "KILIÇ " + (menu.getBot().isSwordAllowed() ? "AÇIK" : "KAPALI");
+                        case "KAZMA" -> "KAZMA " + (menu.getBot().isPickaxeAllowed() ? "AÇIK" : "KAPALI");
+                        case "BALTA" -> "BALTA " + (menu.getBot().isAxeAllowed() ? "AÇIK" : "KAPALI");
+                        case "KALKAN" -> "KALKAN " + (menu.getBot().isShieldAllowed() ? "AÇIK" : "KAPALI");
+                        case "YİYECEK" -> "YİYECEK " + (menu.getBot().isFoodAllowed() ? "AÇIK" : "KAPALI");
+                        case "EN İYİ ZIRH" -> "EN İYİ ZIRH " + (menu.getBot().isBestArmor() ? "AÇIK" : "KAPALI");
+                        case "EN İYİ SİLAH" -> "EN İYİ SİLAH " + (menu.getBot().isBestWeapon() ? "AÇIK" : "KAPALI");
+                        case "EN İYİ ALET" -> "EN İYİ ALET " + (menu.getBot().isBestTools() ? "AÇIK" : "KAPALI");
+                        default -> label;
+                    };
                 }
                 graphics.drawString(font, label, x + 29, y + 10, 0xFFFFFFFF, false);
             }

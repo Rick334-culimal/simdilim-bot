@@ -25,7 +25,9 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.core.component.DataComponents;
@@ -42,7 +44,7 @@ import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 
-public class BotEntity extends PathfinderMob {
+public class BotEntity extends Monster implements Enemy {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final EntityDataAccessor<String> TASK =
             SynchedEntityData.defineId(BotEntity.class, EntityDataSerializers.STRING);
@@ -62,8 +64,31 @@ public class BotEntity extends PathfinderMob {
     private String taskType = "";
     private boolean taskComplete;
     private BlockPos homePosition;
+    private int lastDamageTick = -1000;
+    private int regenCooldown;
+    private boolean helmetAllowed = true;
+    private boolean chestAllowed = true;
+    private boolean leggingsAllowed = true;
+    private boolean bootsAllowed = true;
+    private boolean swordAllowed = true;
+    private boolean pickaxeAllowed = true;
+    private boolean axeAllowed = true;
+    private boolean shieldAllowed = true;
+    private boolean foodAllowed = true;
+    private boolean bestArmor = true;
+    private boolean bestWeapon = true;
+    private boolean bestTools = true;
+    private String deathPolicy = "drop";
+    private int customTarget = 32;
+    private String customItem = "oak_log";
+    private int taskPriority;
+    private BlockPos excavationStart;
+    private int excavationWidth = 4;
+    private int excavationLength = 4;
+    private int excavationHeight = 4;
+    private int excavationProgress;
 
-    public BotEntity(EntityType<? extends PathfinderMob> type, Level level) {
+    public BotEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
         this.setPersistenceRequired();
         this.setCanPickUpLoot(true);
@@ -82,6 +107,8 @@ public class BotEntity extends PathfinderMob {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.15D, true));
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Monster.class, true,
+                target -> target != this && target.isAlive()));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
@@ -172,6 +199,47 @@ public class BotEntity extends PathfinderMob {
         syncState();
     }
 
+    public void setCustomTask(String item, int target, int priority) {
+        customItem = item == null || item.isBlank() ? "oak_log" : item.trim().toLowerCase(Locale.ROOT);
+        customTarget = Math.max(1, Math.min(100000, target));
+        taskPriority = Math.max(0, priority);
+        taskType = "custom";
+        task = customItem;
+        taskComplete = false;
+        mode = "task";
+        syncState();
+    }
+
+    public int getCustomTarget() { return customTarget; }
+    public String getCustomItem() { return customItem; }
+
+    public void configureExcavation(int width, int length, int height) {
+        excavationWidth = Math.max(1, Math.min(128, width));
+        excavationLength = Math.max(1, Math.min(128, length));
+        excavationHeight = Math.max(1, Math.min(64, height));
+        excavationStart = blockPosition();
+        excavationProgress = 0;
+    }
+
+    public int getExcavationProgress() { return excavationProgress; }
+    public int getExcavationWidth() { return excavationWidth; }
+    public int getExcavationLength() { return excavationLength; }
+    public int getExcavationHeight() { return excavationHeight; }
+
+    public void startExcavation() {
+        if (excavationStart == null) excavationStart = blockPosition();
+        taskType = "excavate";
+        task = "excavate";
+        taskComplete = false;
+        mode = "task";
+        syncState();
+    }
+
+    public void stopExcavation() {
+        stopTask();
+        excavationProgress = 0;
+    }
+
     public String getStatusText() {
         if (entityData.get(TASK_COMPLETE)) return "Görev tamamlandı";
         if (isInventoryFull()) return "Envanter dolu";
@@ -194,6 +262,65 @@ public class BotEntity extends PathfinderMob {
         return entityData.get(HUNGER);
     }
 
+    public boolean isHelmetAllowed() { return helmetAllowed; }
+    public boolean isChestAllowed() { return chestAllowed; }
+    public boolean isLeggingsAllowed() { return leggingsAllowed; }
+    public boolean isBootsAllowed() { return bootsAllowed; }
+    public boolean isSwordAllowed() { return swordAllowed; }
+    public boolean isPickaxeAllowed() { return pickaxeAllowed; }
+    public boolean isAxeAllowed() { return axeAllowed; }
+    public boolean isShieldAllowed() { return shieldAllowed; }
+    public boolean isFoodAllowed() { return foodAllowed; }
+    public boolean isBestArmor() { return bestArmor; }
+    public boolean isBestWeapon() { return bestWeapon; }
+    public boolean isBestTools() { return bestTools; }
+    public String getDeathPolicy() { return deathPolicy; }
+
+    public void setEquipmentSetting(String setting, boolean value) {
+        switch (setting) {
+            case "helmet" -> helmetAllowed = value;
+            case "chest" -> chestAllowed = value;
+            case "leggings" -> leggingsAllowed = value;
+            case "boots" -> bootsAllowed = value;
+            case "sword" -> swordAllowed = value;
+            case "pickaxe" -> pickaxeAllowed = value;
+            case "axe" -> axeAllowed = value;
+            case "shield" -> shieldAllowed = value;
+            case "food" -> foodAllowed = value;
+            case "bestArmor" -> bestArmor = value;
+            case "bestWeapon" -> bestWeapon = value;
+            case "bestTools" -> bestTools = value;
+        }
+    }
+
+    public void toggleEquipmentSetting(String setting) {
+        boolean current = switch (setting) {
+            case "helmet" -> helmetAllowed;
+            case "chest" -> chestAllowed;
+            case "leggings" -> leggingsAllowed;
+            case "boots" -> bootsAllowed;
+            case "sword" -> swordAllowed;
+            case "pickaxe" -> pickaxeAllowed;
+            case "axe" -> axeAllowed;
+            case "shield" -> shieldAllowed;
+            case "food" -> foodAllowed;
+            case "bestArmor" -> bestArmor;
+            case "bestWeapon" -> bestWeapon;
+            case "bestTools" -> bestTools;
+            default -> true;
+        };
+        setEquipmentSetting(setting, !current);
+        if (owner != null) owner.displayClientMessage(
+                Component.literal(setting + ": " + (!current ? "AÇIK" : "KAPALI")), false);
+    }
+
+    public void setDeathPolicy(String policy) {
+        deathPolicy = switch (policy) {
+            case "keep", "selected" -> policy;
+            default -> "drop";
+        };
+    }
+
     private void syncState() {
         entityData.set(TASK, task);
         entityData.set(MODE, mode);
@@ -203,6 +330,7 @@ public class BotEntity extends PathfinderMob {
     public int getTaskProgress() {
         if (taskType.equals("wood")) return countWood();
         if (taskType.equals("stone")) return countStone();
+        if (taskType.equals("custom")) return countCustomItem();
         return 0;
     }
 
@@ -217,6 +345,7 @@ public class BotEntity extends PathfinderMob {
     public int getTaskTarget() {
         if (taskType.equals("wood")) return 32;
         if (taskType.equals("stone")) return 64;
+        if (taskType.equals("custom")) return customTarget;
         return 1;
     }
 
@@ -273,10 +402,58 @@ public class BotEntity extends PathfinderMob {
         return total;
     }
 
+    private int countCustomItem() {
+        int total = 0;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (!stack.isEmpty() && stack.getItem().toString().toLowerCase(Locale.ROOT).contains(customItem)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel serverLevel, DamageSource source, float amount) {
+        lastDamageTick = tickCount;
+        boolean damaged = super.hurtServer(serverLevel, source, amount);
+        if (damaged && getHealth() <= getMaxHealth() * 0.35F) {
+            stopTask();
+            mode = "wait";
+            this.getNavigation().moveAwayFrom(source.getEntity(), 12.0D, 1.25D);
+        }
+        return damaged;
+    }
+
+    @Override
+    public void die(DamageSource damageSource) {
+        if (level() instanceof ServerLevel serverLevel && !deathPolicy.equals("keep")) {
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                ItemStack stack = inventory.removeItemNoUpdate(i);
+                if (!stack.isEmpty()) spawnAtLocation(serverLevel, stack);
+            }
+        }
+        if (owner != null) {
+            owner.displayClientMessage(Component.literal("§cŞimdilim Bot öldü: " + blockPosition()), false);
+        }
+        super.die(damageSource);
+    }
+
     @Override
     public void aiStep() {
         super.aiStep();
         if (level().isClientSide()) return;
+
+        if (getHealth() < getMaxHealth() && getHunger() >= 18 &&
+                tickCount - lastDamageTick >= 100 && --regenCooldown <= 0) {
+            heal(1.0F);
+            entityData.set(HUNGER, Math.max(0, getHunger() - 1));
+            regenCooldown = 40;
+        }
+        if (getHealth() < getMaxHealth() * 0.35F) {
+            stopTask();
+            mode = "wait";
+        }
 
         if (tickCount % 200 == 0) {
             int hunger = Math.max(0, entityData.get(HUNGER) - 1);
@@ -321,6 +498,17 @@ public class BotEntity extends PathfinderMob {
             else {
                 if (!collectNearbyItems()) mineStone();
             }
+        } else if (taskType.equals("custom")) {
+            if (getTaskProgress() >= getTaskTarget()) completeTask();
+            else if (!collectNearbyItems()) {
+                if (customItem.contains("coal")) mineNearbyOres("kömür");
+                else if (customItem.contains("diamond")) mineNearbyOres("elmas");
+                else if (customItem.contains("iron")) mineNearbyOres("demir");
+                else if (customItem.contains("gold")) mineNearbyOres("altın");
+                else chopNearbyTree();
+            }
+        } else if (taskType.equals("excavate")) {
+            excavateNextBlock();
         } else if (command.contains("dur") || command.startsWith("stop")) {
             stopTask();
         } else if (command.contains("öl") || command.contains("savaş") || command.contains("kill")) {
@@ -371,6 +559,7 @@ public class BotEntity extends PathfinderMob {
     }
 
     private boolean hasPickaxe() {
+        if (!pickaxeAllowed) return false;
         ItemStack hand = getMainHandItem();
         if (hand.is(Items.WOODEN_PICKAXE) || hand.is(Items.STONE_PICKAXE) || hand.is(Items.IRON_PICKAXE) ||
                 hand.is(Items.GOLDEN_PICKAXE) || hand.is(Items.DIAMOND_PICKAXE) || hand.is(Items.NETHERITE_PICKAXE)) {
@@ -390,6 +579,7 @@ public class BotEntity extends PathfinderMob {
     }
 
     private void autoEat() {
+        if (!foodAllowed) return;
         if (getHunger() >= 18 && this.getHealth() >= this.getMaxHealth() - 1.0F) return;
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
@@ -406,23 +596,35 @@ public class BotEntity extends PathfinderMob {
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) continue;
-            if (getMainHandItem().isEmpty() && !taskType.equals("stone") &&
+            if (swordAllowed && getMainHandItem().isEmpty() && !taskType.equals("stone") &&
                     (stack.is(Items.WOODEN_SWORD) || stack.is(Items.STONE_SWORD) || stack.is(Items.IRON_SWORD) ||
                     stack.is(Items.GOLDEN_SWORD) || stack.is(Items.DIAMOND_SWORD) || stack.is(Items.NETHERITE_SWORD))) {
                 setItemInHand(InteractionHand.MAIN_HAND, inventory.removeItem(i, 1));
             }
-            if (getItemBySlot(EquipmentSlot.OFFHAND).isEmpty() && stack.is(Items.SHIELD))
+            if (pickaxeAllowed && getMainHandItem().isEmpty() && taskType.equals("stone") &&
+                    (stack.is(Items.WOODEN_PICKAXE) || stack.is(Items.STONE_PICKAXE) ||
+                    stack.is(Items.IRON_PICKAXE) || stack.is(Items.GOLDEN_PICKAXE) ||
+                    stack.is(Items.DIAMOND_PICKAXE) || stack.is(Items.NETHERITE_PICKAXE))) {
+                setItemInHand(InteractionHand.MAIN_HAND, inventory.removeItem(i, 1));
+            }
+            if (axeAllowed && getMainHandItem().isEmpty() && taskType.equals("wood") &&
+                    (stack.is(Items.WOODEN_AXE) || stack.is(Items.STONE_AXE) ||
+                    stack.is(Items.IRON_AXE) || stack.is(Items.GOLDEN_AXE) ||
+                    stack.is(Items.DIAMOND_AXE) || stack.is(Items.NETHERITE_AXE))) {
+                setItemInHand(InteractionHand.MAIN_HAND, inventory.removeItem(i, 1));
+            }
+            if (shieldAllowed && getItemBySlot(EquipmentSlot.OFFHAND).isEmpty() && stack.is(Items.SHIELD))
                 setItemSlot(EquipmentSlot.OFFHAND, inventory.removeItem(i, 1));
-            if (getItemBySlot(EquipmentSlot.HEAD).isEmpty() &&
+            if (helmetAllowed && getItemBySlot(EquipmentSlot.HEAD).isEmpty() &&
                     (stack.is(Items.DIAMOND_HELMET) || stack.is(Items.IRON_HELMET) || stack.is(Items.NETHERITE_HELMET)))
                 setItemSlot(EquipmentSlot.HEAD, inventory.removeItem(i, 1));
-            if (getItemBySlot(EquipmentSlot.CHEST).isEmpty() &&
+            if (chestAllowed && getItemBySlot(EquipmentSlot.CHEST).isEmpty() &&
                     (stack.is(Items.DIAMOND_CHESTPLATE) || stack.is(Items.IRON_CHESTPLATE) || stack.is(Items.NETHERITE_CHESTPLATE)))
                 setItemSlot(EquipmentSlot.CHEST, inventory.removeItem(i, 1));
-            if (getItemBySlot(EquipmentSlot.LEGS).isEmpty() &&
+            if (leggingsAllowed && getItemBySlot(EquipmentSlot.LEGS).isEmpty() &&
                     (stack.is(Items.DIAMOND_LEGGINGS) || stack.is(Items.IRON_LEGGINGS) || stack.is(Items.NETHERITE_LEGGINGS)))
                 setItemSlot(EquipmentSlot.LEGS, inventory.removeItem(i, 1));
-            if (getItemBySlot(EquipmentSlot.FEET).isEmpty() &&
+            if (bootsAllowed && getItemBySlot(EquipmentSlot.FEET).isEmpty() &&
                     (stack.is(Items.DIAMOND_BOOTS) || stack.is(Items.IRON_BOOTS) || stack.is(Items.NETHERITE_BOOTS)))
                 setItemSlot(EquipmentSlot.FEET, inventory.removeItem(i, 1));
         }
@@ -492,6 +694,35 @@ public class BotEntity extends PathfinderMob {
                 break;
             }
         }
+
+        private void excavateNextBlock() {
+            if (excavationStart == null || isInventoryFull()) {
+                if (isInventoryFull()) stopTask();
+                return;
+            }
+            int total = excavationWidth * excavationLength * excavationHeight;
+            if (excavationProgress >= total) {
+                completeTask();
+                return;
+            }
+            int index = excavationProgress;
+            int yOffset = index / (excavationWidth * excavationLength);
+            int zOffset = (index / excavationWidth) % excavationLength;
+            int xOffset = index % excavationWidth;
+            BlockPos found = excavationStart.offset(xOffset, -yOffset, zOffset);
+            var state = level().getBlockState(found);
+            if (state.isAir() || level().getBlockEntity(found) != null || state.getBlock() == net.minecraft.world.level.block.Blocks.BEDROCK ||
+                    state.getBlock() == net.minecraft.world.level.block.Blocks.LAVA ||
+                    state.getBlock() == net.minecraft.world.level.block.Blocks.WATER) {
+                excavationProgress++;
+                return;
+            }
+            this.getNavigation().moveTo(found.getX() + 0.5D, found.getY(), found.getZ() + 0.5D, 1.1D);
+            if (distanceToSqr(Vec3.atCenterOf(found)) >= 16.0D) return;
+            Block.dropResources(state, level(), found, level().getBlockEntity(found), this, getMainHandItem());
+            level().destroyBlock(found, false, this);
+            excavationProgress++;
+        }
         if (found == null) return;
         this.getNavigation().moveTo(found.getX() + 0.5D, found.getY(), found.getZ() + 0.5D, 1.1D);
         if (distanceToSqr(Vec3.atCenterOf(found)) < 16.0D) {
@@ -518,6 +749,31 @@ public class BotEntity extends PathfinderMob {
         output.putString("TaskType", taskType);
         output.putBoolean("TaskComplete", taskComplete);
         output.putInt("Hunger", entityData.get(HUNGER));
+        output.putBoolean("HelmetAllowed", helmetAllowed);
+        output.putBoolean("ChestAllowed", chestAllowed);
+        output.putBoolean("LeggingsAllowed", leggingsAllowed);
+        output.putBoolean("BootsAllowed", bootsAllowed);
+        output.putBoolean("SwordAllowed", swordAllowed);
+        output.putBoolean("PickaxeAllowed", pickaxeAllowed);
+        output.putBoolean("AxeAllowed", axeAllowed);
+        output.putBoolean("ShieldAllowed", shieldAllowed);
+        output.putBoolean("FoodAllowed", foodAllowed);
+        output.putBoolean("BestArmor", bestArmor);
+        output.putBoolean("BestWeapon", bestWeapon);
+        output.putBoolean("BestTools", bestTools);
+        output.putString("DeathPolicy", deathPolicy);
+        output.putInt("CustomTarget", customTarget);
+        output.putString("CustomItem", customItem);
+        output.putInt("TaskPriority", taskPriority);
+        output.putInt("ExcavationWidth", excavationWidth);
+        output.putInt("ExcavationLength", excavationLength);
+        output.putInt("ExcavationHeight", excavationHeight);
+        output.putInt("ExcavationProgress", excavationProgress);
+        if (excavationStart != null) {
+            output.putInt("ExcavationX", excavationStart.getX());
+            output.putInt("ExcavationY", excavationStart.getY());
+            output.putInt("ExcavationZ", excavationStart.getZ());
+        }
         if (ownerUuid != null) output.putString("Owner", ownerUuid.toString());
         if (homePosition != null) {
             output.putInt("HomeX", homePosition.getX());
@@ -535,6 +791,32 @@ public class BotEntity extends PathfinderMob {
         taskType = input.getString("TaskType").orElse("");
         taskComplete = input.getBooleanOr("TaskComplete", false);
         entityData.set(HUNGER, Math.max(0, Math.min(20, input.getInt("Hunger").orElse(20))));
+        helmetAllowed = input.getBooleanOr("HelmetAllowed", true);
+        chestAllowed = input.getBooleanOr("ChestAllowed", true);
+        leggingsAllowed = input.getBooleanOr("LeggingsAllowed", true);
+        bootsAllowed = input.getBooleanOr("BootsAllowed", true);
+        swordAllowed = input.getBooleanOr("SwordAllowed", true);
+        pickaxeAllowed = input.getBooleanOr("PickaxeAllowed", true);
+        axeAllowed = input.getBooleanOr("AxeAllowed", true);
+        shieldAllowed = input.getBooleanOr("ShieldAllowed", true);
+        foodAllowed = input.getBooleanOr("FoodAllowed", true);
+        bestArmor = input.getBooleanOr("BestArmor", true);
+        bestWeapon = input.getBooleanOr("BestWeapon", true);
+        bestTools = input.getBooleanOr("BestTools", true);
+        deathPolicy = input.getString("DeathPolicy").orElse("drop");
+        customTarget = input.getInt("CustomTarget").orElse(32);
+        customItem = input.getString("CustomItem").orElse("oak_log");
+        taskPriority = input.getInt("TaskPriority").orElse(0);
+        excavationWidth = input.getInt("ExcavationWidth").orElse(4);
+        excavationLength = input.getInt("ExcavationLength").orElse(4);
+        excavationHeight = input.getInt("ExcavationHeight").orElse(4);
+        excavationProgress = input.getInt("ExcavationProgress").orElse(0);
+        var excavX = input.getInt("ExcavationX");
+        var excavY = input.getInt("ExcavationY");
+        var excavZ = input.getInt("ExcavationZ");
+        if (excavX.isPresent() && excavY.isPresent() && excavZ.isPresent()) {
+            excavationStart = new BlockPos(excavX.get(), excavY.get(), excavZ.get());
+        }
         input.getString("Owner").ifPresent(owner -> {
             try {
                 ownerUuid = UUID.fromString(owner);

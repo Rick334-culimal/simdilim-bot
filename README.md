@@ -5,6 +5,9 @@ Minecraft Forge 1.21.11 / Forge 61.2.5 companion bot with a touch-friendly contr
 ## Features
 
 - 20-heart living bot with a custom hunger meter, combat, eating and armor/equipment support
+- Real damage and natural survival-style healing, low-health retreat and hostile targeting
+- Saved equipment permissions, automatic equipment choices and configurable death-item policy
+- Custom item/target/p priority tasks and saved 1-128 width/length, 1-64 height excavation
 - Right-click control panel with follow, wait, inventory, task, mode and close actions
 - Separate inventory and task pages with selected-stack take/drop controls
 - 32-log wood gathering, 64-stone mining (requires a pickaxe), home return, ore mining, item collection, following and hostile fighting
