@@ -13,6 +13,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 
 public class BotMenu extends AbstractContainerMenu {
     private final BotEntity bot;
+    private int page;
 
     public BotMenu(int id, Inventory playerInventory, FriendlyByteBuf buf) {
         this(id, playerInventory, findBot(playerInventory, buf.readInt()));
@@ -25,18 +26,33 @@ public class BotMenu extends AbstractContainerMenu {
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 this.addSlot(new Slot(bot.getInventory(), column + row * 9,
-                        8 + column * 18, 36 + row * 18));
+                        8 + column * 18, 36 + row * 18) {
+                    @Override
+                    public boolean isActive() {
+                        return page == 1;
+                    }
+                });
             }
         }
 
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 this.addSlot(new Slot(playerInventory, column + row * 9 + 9,
-                        8 + column * 18, 103 + row * 18));
+                        8 + column * 18, 103 + row * 18) {
+                    @Override
+                    public boolean isActive() {
+                        return page == 1;
+                    }
+                });
             }
         }
         for (int column = 0; column < 9; column++) {
-            this.addSlot(new Slot(playerInventory, column, 8 + column * 18, 161));
+            this.addSlot(new Slot(playerInventory, column, 8 + column * 18, 161) {
+                @Override
+                public boolean isActive() {
+                    return page == 1;
+                }
+            });
         }
     }
 
@@ -48,6 +64,14 @@ public class BotMenu extends AbstractContainerMenu {
 
     public BotEntity getBot() {
         return bot;
+    }
+
+    public void setPage(int page) {
+        this.page = page;
+    }
+
+    public int getPage() {
+        return page;
     }
 
     @Override

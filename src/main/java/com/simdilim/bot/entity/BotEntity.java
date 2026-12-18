@@ -1,6 +1,6 @@
 package com.simdilim.bot.entity;
 
-import com.simdilim.bot.SimdilimBot;
+import com.mojang.logging.LogUtils;
 import com.simdilim.bot.menu.BotMenu;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -24,26 +24,44 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.SimpleMenuProvider;
 
 import java.util.Locale;
+import java.util.UUID;
+import org.slf4j.Logger;
 
 public class BotEntity extends PathfinderMob {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final EntityDataAccessor<String> TASK =
             SynchedEntityData.defineId(BotEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> MODE =
+            SynchedEntityData.defineId(BotEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> TASK_COMPLETE =
+            SynchedEntityData.defineId(BotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> HUNGER =
+            SynchedEntityData.defineId(BotEntity.class, EntityDataSerializers.INT);
 
     private final SimpleContainer inventory = new SimpleContainer(27);
     private int actionCooldown;
     private Player owner;
+    private UUID ownerUuid;
     private String task = "";
+    private String mode = "wait";
+    private String taskType = "";
+    private boolean taskComplete;
+    private BlockPos homePosition;
 
     public BotEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -53,7 +71,7 @@ public class BotEntity extends PathfinderMob {
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 20.0D)
+                .add(Attributes.MAX_HEALTH, 40.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.28D)
                 .add(Attributes.ATTACK_DAMAGE, 2.0D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
@@ -64,20 +82,28 @@ public class BotEntity extends PathfinderMob {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.15D, true));
-        this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.75D));
-        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+        this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
+        this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(TASK, "");
+        builder.define(MODE, "wait");
+        builder.define(TASK_COMPLETE, false);
+        builder.define(HUNGER, 20);
     }
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (!level().isClientSide() && player.isShiftKeyDown()) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!level().isClientSide()) {
+            if (!claimOrIsOwner(player)) {
+                player.displayClientMessage(Component.literal("§cBu bot başka bir oyuncuya ait."), true);
+                return InteractionResult.FAIL;
+            }
+            if (homePosition == null) homePosition = blockPosition();
             if (player instanceof ServerPlayer serverPlayer) {
                 serverPlayer.openMenu(
                         new SimpleMenuProvider((id, inv, p) -> new BotMenu(id, inv, BotEntity.this),
@@ -86,10 +112,6 @@ public class BotEntity extends PathfinderMob {
             }
             return InteractionResult.SUCCESS;
         }
-        if (!level().isClientSide()) {
-            this.owner = player;
-            player.displayClientMessage(Component.literal("§bŞimdilim Bot: §fGörev bekleniyor."), false);
-        }
         return InteractionResult.SUCCESS;
     }
 
@@ -97,9 +119,23 @@ public class BotEntity extends PathfinderMob {
         return inventory;
     }
 
+    public void setOwner(Player owner) {
+        if (claimOrIsOwner(owner)) this.owner = owner;
+    }
+
+    public boolean claimOrIsOwner(Player player) {
+        if (ownerUuid == null) ownerUuid = player.getUUID();
+        if (!ownerUuid.equals(player.getUUID())) return false;
+        owner = player;
+        return true;
+    }
+
     public void setTask(String task) {
         this.task = task.trim();
-        this.entityData.set(TASK, this.task);
+        this.taskType = "";
+        this.taskComplete = false;
+        this.mode = "task";
+        syncState();
     }
 
     public String getTask() {
@@ -108,9 +144,133 @@ public class BotEntity extends PathfinderMob {
 
     public void stopTask() {
         setTask("");
+        taskType = "";
+        taskComplete = false;
+        mode = "wait";
+        syncState();
+        getNavigation().stop();
         if (owner != null) {
             owner.displayClientMessage(Component.literal("§cBot durduruldu."), false);
         }
+    }
+
+    public void setMode(String mode) {
+        this.mode = mode;
+        this.taskType = "";
+        this.task = "";
+        this.taskComplete = false;
+        this.entityData.set(TASK, "");
+        syncState();
+        if (mode.equals("wait")) getNavigation().stop();
+    }
+
+    public void startTask(String type) {
+        this.taskType = type;
+        this.task = type;
+        this.taskComplete = false;
+        this.mode = type.equals("home") ? "home" : "task";
+        syncState();
+    }
+
+    public String getStatusText() {
+        if (entityData.get(TASK_COMPLETE)) return "Görev tamamlandı";
+        if (isInventoryFull()) return "Envanter dolu";
+        String currentMode = entityData.get(MODE);
+        if (currentMode.equals("follow")) return "Oyuncuyu takip ediyor";
+        if (currentMode.equals("wait")) return "Bekliyor";
+        if (currentMode.equals("home")) return "Eve dönüyor";
+        if (currentMode.equals("task")) {
+            String currentTask = entityData.get(TASK);
+            return currentTask.isEmpty() ? "Görev yapıyor" : "Görev: " + currentTask;
+        }
+        return "Aktif";
+    }
+
+    public String getMode() {
+        return entityData.get(MODE);
+    }
+
+    public int getHunger() {
+        return entityData.get(HUNGER);
+    }
+
+    private void syncState() {
+        entityData.set(TASK, task);
+        entityData.set(MODE, mode);
+        entityData.set(TASK_COMPLETE, taskComplete);
+    }
+
+    public int getTaskProgress() {
+        if (taskType.equals("wood")) return countWood();
+        if (taskType.equals("stone")) return countStone();
+        return 0;
+    }
+
+    public int getWoodCount() {
+        return countWood();
+    }
+
+    public int getStoneCount() {
+        return countStone();
+    }
+
+    public int getTaskTarget() {
+        if (taskType.equals("wood")) return 32;
+        if (taskType.equals("stone")) return 64;
+        return 1;
+    }
+
+    private boolean isInventoryFull() {
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.isEmpty() || stack.getCount() < stack.getMaxStackSize()) return false;
+        }
+        return true;
+    }
+
+    public boolean transferToPlayer(Player player, int slot) {
+        if (slot < 0 || slot >= inventory.getContainerSize()) return false;
+        ItemStack stack = inventory.getItem(slot);
+        if (stack.isEmpty()) return false;
+        ItemStack moving = stack.copy();
+        int initialCount = moving.getCount();
+        player.getInventory().add(moving);
+        inventory.setItem(slot, moving);
+        inventory.setChanged();
+        return moving.getCount() < initialCount;
+    }
+
+    public boolean dropInventoryItem(int slot) {
+        if (slot < 0 || slot >= inventory.getContainerSize()) return false;
+        ItemStack stack = inventory.removeItem(slot, inventory.getItem(slot).getCount());
+        if (stack.isEmpty()) return false;
+        if (spawnAtLocation(stack) == null) {
+            inventory.setItem(slot, stack);
+            return false;
+        }
+        return true;
+    }
+
+    private int countWood() {
+        int total = 0;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.is(Items.OAK_LOG) || stack.is(Items.SPRUCE_LOG) || stack.is(Items.BIRCH_LOG) ||
+                    stack.is(Items.JUNGLE_LOG) || stack.is(Items.ACACIA_LOG) || stack.is(Items.DARK_OAK_LOG) ||
+                    stack.is(Items.MANGROVE_LOG) || stack.is(Items.CHERRY_LOG) || stack.is(Items.PALE_OAK_LOG)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    private int countStone() {
+        int total = 0;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.is(Items.COBBLESTONE) || stack.is(Items.STONE)) total += stack.getCount();
+        }
+        return total;
     }
 
     @Override
@@ -118,20 +278,49 @@ public class BotEntity extends PathfinderMob {
         super.aiStep();
         if (level().isClientSide()) return;
 
+        if (tickCount % 200 == 0) {
+            int hunger = Math.max(0, entityData.get(HUNGER) - 1);
+            entityData.set(HUNGER, hunger);
+            if (hunger == 0 && tickCount % 80 == 0 && level() instanceof ServerLevel serverLevel) {
+                hurtServer(serverLevel, damageSources().starve(), 1.0F);
+            }
+        } else if (entityData.get(HUNGER) == 0 && tickCount % 80 == 0 &&
+                level() instanceof ServerLevel serverLevel) {
+            hurtServer(serverLevel, damageSources().starve(), 1.0F);
+        }
+
         autoEat();
         autoEquip();
 
         if (--actionCooldown >= 0) return;
 
         String command = getTask().toLowerCase(Locale.ROOT);
-        if (command.isEmpty()) return;
+        if (command.isEmpty() && !mode.equals("home")) return;
 
-        if (owner == null) {
-            owner = level().getNearestPlayer(this, 16.0D);
+        if (owner == null || owner.isRemoved()) {
+            owner = ownerUuid == null
+                    ? level().getNearestPlayer(this, 16.0D)
+                    : level().getPlayerByUUID(ownerUuid);
         }
 
-        if (command.contains("beni takip") || command.startsWith("follow") || command.contains("gel")) {
+        if (mode.equals("follow") || command.contains("beni takip") || command.startsWith("follow")) {
             if (owner != null) this.getNavigation().moveTo(owner, 1.15D);
+        } else if (mode.equals("wait")) {
+            this.getNavigation().stop();
+        } else if (mode.equals("home")) {
+            returnHome();
+        } else if (taskType.equals("home")) {
+            returnHome();
+        } else if (taskType.equals("wood")) {
+            if (getTaskProgress() >= getTaskTarget()) completeTask();
+            else {
+                if (!collectNearbyItems()) chopNearbyTree();
+            }
+        } else if (taskType.equals("stone")) {
+            if (getTaskProgress() >= getTaskTarget()) completeTask();
+            else {
+                if (!collectNearbyItems()) mineStone();
+            }
         } else if (command.contains("dur") || command.startsWith("stop")) {
             stopTask();
         } else if (command.contains("öl") || command.contains("savaş") || command.contains("kill")) {
@@ -151,16 +340,65 @@ public class BotEntity extends PathfinderMob {
         actionCooldown = 8;
     }
 
-    private void autoEat() {
-        if (this.getHealth() >= this.getMaxHealth() - 1.0F) return;
+    private void completeTask() {
+        taskComplete = true;
+        mode = "wait";
+        task = "";
+        taskType = "";
+        syncState();
+        getNavigation().stop();
+    }
+
+    private void returnHome() {
+        if (homePosition == null) {
+            homePosition = blockPosition();
+            completeTask();
+            return;
+        }
+        if (blockPosition().distSqr(homePosition) <= 4.0D) {
+            completeTask();
+            return;
+        }
+        getNavigation().moveTo(homePosition.getX() + 0.5D, homePosition.getY(), homePosition.getZ() + 0.5D, 1.1D);
+    }
+
+    private void mineStone() {
+        if (!hasPickaxe()) {
+            getNavigation().stop();
+            return;
+        }
+        breakBlockNear(net.minecraft.world.level.block.Blocks.STONE);
+    }
+
+    private boolean hasPickaxe() {
+        ItemStack hand = getMainHandItem();
+        if (hand.is(Items.WOODEN_PICKAXE) || hand.is(Items.STONE_PICKAXE) || hand.is(Items.IRON_PICKAXE) ||
+                hand.is(Items.GOLDEN_PICKAXE) || hand.is(Items.DIAMOND_PICKAXE) || hand.is(Items.NETHERITE_PICKAXE)) {
+            return true;
+        }
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (stack.is(Items.BREAD) || stack.is(Items.COOKED_BEEF) || stack.is(Items.COOKED_PORKCHOP) ||
-                stack.is(Items.COOKED_CHICKEN) || stack.is(Items.COOKED_MUTTON) || stack.is(Items.COOKED_SALMON)) {
-                this.heal(4.0F);
-                stack.shrink(1);
-                return;
+            if (stack.is(Items.WOODEN_PICKAXE) || stack.is(Items.STONE_PICKAXE) || stack.is(Items.IRON_PICKAXE) ||
+                    stack.is(Items.GOLDEN_PICKAXE) || stack.is(Items.DIAMOND_PICKAXE) || stack.is(Items.NETHERITE_PICKAXE)) {
+                if (getMainHandItem().isEmpty()) {
+                    setItemInHand(InteractionHand.MAIN_HAND, inventory.removeItem(i, 1));
+                    return true;
+                }
             }
+        }
+        return false;
+    }
+
+    private void autoEat() {
+        if (getHunger() >= 18 && this.getHealth() >= this.getMaxHealth() - 1.0F) return;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            FoodProperties food = stack.get(DataComponents.FOOD);
+            if (stack.isEmpty() || food == null) continue;
+            if (getHunger() < 18) entityData.set(HUNGER, Math.min(20, getHunger() + food.nutrition()));
+            if (this.getHealth() < this.getMaxHealth() - 1.0F) this.heal(food.nutrition());
+            stack.shrink(1);
+            return;
         }
     }
 
@@ -168,38 +406,59 @@ public class BotEntity extends PathfinderMob {
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) continue;
-            if (stack.is(Items.WOODEN_SWORD) || stack.is(Items.STONE_SWORD) || stack.is(Items.IRON_SWORD) ||
-                stack.is(Items.GOLDEN_SWORD) || stack.is(Items.DIAMOND_SWORD) || stack.is(Items.NETHERITE_SWORD)) {
-                setItemInHand(InteractionHand.MAIN_HAND, stack.copy());
+            if (getMainHandItem().isEmpty() && !taskType.equals("stone") &&
+                    (stack.is(Items.WOODEN_SWORD) || stack.is(Items.STONE_SWORD) || stack.is(Items.IRON_SWORD) ||
+                    stack.is(Items.GOLDEN_SWORD) || stack.is(Items.DIAMOND_SWORD) || stack.is(Items.NETHERITE_SWORD))) {
+                setItemInHand(InteractionHand.MAIN_HAND, inventory.removeItem(i, 1));
             }
-            if (stack.is(Items.SHIELD)) setItemSlot(EquipmentSlot.OFFHAND, stack.copy());
-            if (stack.is(Items.DIAMOND_HELMET) || stack.is(Items.IRON_HELMET) || stack.is(Items.NETHERITE_HELMET)) setItemSlot(EquipmentSlot.HEAD, stack.copy());
-            if (stack.is(Items.DIAMOND_CHESTPLATE) || stack.is(Items.IRON_CHESTPLATE) || stack.is(Items.NETHERITE_CHESTPLATE)) setItemSlot(EquipmentSlot.CHEST, stack.copy());
-            if (stack.is(Items.DIAMOND_LEGGINGS) || stack.is(Items.IRON_LEGGINGS) || stack.is(Items.NETHERITE_LEGGINGS)) setItemSlot(EquipmentSlot.LEGS, stack.copy());
-            if (stack.is(Items.DIAMOND_BOOTS) || stack.is(Items.IRON_BOOTS) || stack.is(Items.NETHERITE_BOOTS)) setItemSlot(EquipmentSlot.FEET, stack.copy());
+            if (getItemBySlot(EquipmentSlot.OFFHAND).isEmpty() && stack.is(Items.SHIELD))
+                setItemSlot(EquipmentSlot.OFFHAND, inventory.removeItem(i, 1));
+            if (getItemBySlot(EquipmentSlot.HEAD).isEmpty() &&
+                    (stack.is(Items.DIAMOND_HELMET) || stack.is(Items.IRON_HELMET) || stack.is(Items.NETHERITE_HELMET)))
+                setItemSlot(EquipmentSlot.HEAD, inventory.removeItem(i, 1));
+            if (getItemBySlot(EquipmentSlot.CHEST).isEmpty() &&
+                    (stack.is(Items.DIAMOND_CHESTPLATE) || stack.is(Items.IRON_CHESTPLATE) || stack.is(Items.NETHERITE_CHESTPLATE)))
+                setItemSlot(EquipmentSlot.CHEST, inventory.removeItem(i, 1));
+            if (getItemBySlot(EquipmentSlot.LEGS).isEmpty() &&
+                    (stack.is(Items.DIAMOND_LEGGINGS) || stack.is(Items.IRON_LEGGINGS) || stack.is(Items.NETHERITE_LEGGINGS)))
+                setItemSlot(EquipmentSlot.LEGS, inventory.removeItem(i, 1));
+            if (getItemBySlot(EquipmentSlot.FEET).isEmpty() &&
+                    (stack.is(Items.DIAMOND_BOOTS) || stack.is(Items.IRON_BOOTS) || stack.is(Items.NETHERITE_BOOTS)))
+                setItemSlot(EquipmentSlot.FEET, inventory.removeItem(i, 1));
         }
     }
 
-    private void collectNearbyItems() {
-        level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                this.getBoundingBox().inflate(12.0D),
-                item -> true).stream().findFirst().ifPresent(item -> {
-                    this.getNavigation().moveTo(item, 1.15D);
-                    if (this.distanceToSqr(item) < 3.0D) {
-                        for (int i = 0; i < inventory.getContainerSize(); i++) {
-                            if (inventory.getItem(i).isEmpty()) {
-                                inventory.setItem(i, item.getItem().copy());
-                                item.discard();
-                                break;
-                            }
-                        }
-                    }
-                });
+    private boolean collectNearbyItems() {
+        var nearby = level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                        this.getBoundingBox().inflate(12.0D), item -> item.isAlive())
+                .stream().min((a, b) -> Double.compare(distanceToSqr(a), distanceToSqr(b)));
+        if (nearby.isEmpty()) return false;
+
+        var item = nearby.get();
+        this.getNavigation().moveTo(item, 1.15D);
+        if (this.distanceToSqr(item) >= 3.0D) return true;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack current = inventory.getItem(i);
+            if (current.isEmpty()) {
+                inventory.setItem(i, item.getItem().copy());
+                item.discard();
+                return true;
+            }
+            if (ItemStack.isSameItemSameComponents(current, item.getItem()) &&
+                    current.getCount() < current.getMaxStackSize()) {
+                int moved = Math.min(item.getItem().getCount(), current.getMaxStackSize() - current.getCount());
+                current.grow(moved);
+                item.getItem().shrink(moved);
+                if (item.getItem().isEmpty()) item.discard();
+                return true;
+            }
+        }
+        return true;
     }
 
     private void attackNearestHostile() {
         level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(18.0D),
-                entity -> entity != this && !(entity instanceof Player) && entity.isAlive())
+                entity -> entity != this && entity instanceof Monster && entity.isAlive())
                 .stream().min((a, b) -> Double.compare(distanceToSqr(a), distanceToSqr(b)))
                 .ifPresent(target -> {
                     this.getNavigation().moveTo(target, 1.25D);
@@ -210,6 +469,7 @@ public class BotEntity extends PathfinderMob {
     }
 
     private void mineNearbyOres(String command) {
+        if (!hasPickaxe()) return;
         net.minecraft.world.level.block.Block target = net.minecraft.world.level.block.Blocks.IRON_ORE;
         if (command.contains("elmas")) target = net.minecraft.world.level.block.Blocks.DIAMOND_ORE;
         if (command.contains("kömür")) target = net.minecraft.world.level.block.Blocks.COAL_ORE;
@@ -225,7 +485,9 @@ public class BotEntity extends PathfinderMob {
         net.minecraft.core.BlockPos found = null;
         for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(
                 blockPosition().offset(-8, -4, -8), blockPosition().offset(8, 8, 8))) {
-            if (level().getBlockState(pos).getBlock() == wanted) {
+            if (level().getBlockState(pos).getBlock() == wanted ||
+                    (wanted == net.minecraft.world.level.block.Blocks.OAK_LOG &&
+                            level().getBlockState(pos).is(net.minecraft.tags.BlockTags.LOGS))) {
                 found = pos.immutable();
                 break;
             }
@@ -233,7 +495,9 @@ public class BotEntity extends PathfinderMob {
         if (found == null) return;
         this.getNavigation().moveTo(found.getX() + 0.5D, found.getY(), found.getZ() + 0.5D, 1.1D);
         if (distanceToSqr(Vec3.atCenterOf(found)) < 16.0D) {
-            level().destroyBlock(found, true);
+            var state = level().getBlockState(found);
+            Block.dropResources(state, level(), found, level().getBlockEntity(found), this, getMainHandItem());
+            level().destroyBlock(found, false, this);
         }
     }
 
@@ -250,6 +514,16 @@ public class BotEntity extends PathfinderMob {
     public void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
         output.putString("Task", getTask());
+        output.putString("Mode", mode);
+        output.putString("TaskType", taskType);
+        output.putBoolean("TaskComplete", taskComplete);
+        output.putInt("Hunger", entityData.get(HUNGER));
+        if (ownerUuid != null) output.putString("Owner", ownerUuid.toString());
+        if (homePosition != null) {
+            output.putInt("HomeX", homePosition.getX());
+            output.putInt("HomeY", homePosition.getY());
+            output.putInt("HomeZ", homePosition.getZ());
+        }
         ContainerHelper.saveAllItems(output, inventory.getItems());
     }
 
@@ -257,6 +531,24 @@ public class BotEntity extends PathfinderMob {
     public void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
         setTask(input.getString("Task").orElse(""));
+        mode = input.getString("Mode").orElse("wait");
+        taskType = input.getString("TaskType").orElse("");
+        taskComplete = input.getBoolean("TaskComplete").orElse(false);
+        entityData.set(HUNGER, Math.max(0, Math.min(20, input.getInt("Hunger").orElse(20))));
+        input.getString("Owner").ifPresent(owner -> {
+            try {
+                ownerUuid = UUID.fromString(owner);
+            } catch (IllegalArgumentException exception) {
+                LOGGER.warn("Ignoring invalid owner UUID on bot {}", getId());
+            }
+        });
+        var homeX = input.getInt("HomeX");
+        var homeY = input.getInt("HomeY");
+        var homeZ = input.getInt("HomeZ");
+        if (homeX.isPresent() && homeY.isPresent() && homeZ.isPresent()) {
+            homePosition = new BlockPos(homeX.get(), homeY.get(), homeZ.get());
+        }
         ContainerHelper.loadAllItems(input, inventory.getItems());
+        syncState();
     }
 }

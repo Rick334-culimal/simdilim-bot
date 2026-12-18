@@ -6,5 +6,17 @@
   "screen.simdilim_bot.inventory": "Bot Envanteri",
   "screen.simdilim_bot.execute": "Çalıştır",
   "screen.simdilim_bot.stop": "Dur",
-  "screen.simdilim_bot.status": "Durum"
+  "screen.simdilim_bot.status": "Durum",
+  "screen.simdilim_bot.follow": "TAKİP ET",
+  "screen.simdilim_bot.wait": "BEKLE",
+  "screen.simdilim_bot.inventory": "ENVANTER",
+  "screen.simdilim_bot.tasks": "GÖREVLER",
+  "screen.simdilim_bot.mode": "MOD",
+  "screen.simdilim_bot.close": "KAPAT",
+  "screen.simdilim_bot.take_items": "EŞYALARI AL",
+  "screen.simdilim_bot.drop_items": "EŞYALARI BIRAK",
+  "screen.simdilim_bot.refresh": "YENİLE",
+  "screen.simdilim_bot.back": "GERİ",
+  "screen.simdilim_bot.start_task": "GÖREV BAŞLAT",
+  "screen.simdilim_bot.stop_task": "GÖREVİ DURDUR"
 }

@@ -25,13 +25,24 @@ jobs:
           validate-wrappers: false
       - name: Build
         run: ./gradlew build
+      - name: Prepare source and skin downloads
+        run: |
+          mkdir -p build/libs
+          git archive --format=zip --output=build/libs/simdilim-bot-sources.zip HEAD
+          cp simdilim_bot_skin.png build/libs/simdilim_bot_skin.png
+      - name: Validate built jar and skin
+        run: |
+          jar tf build/libs/simdilim_bot-*.jar | grep -q 'com/simdilim/bot/entity/BotEntity.class'
+          jar tf build/libs/simdilim_bot-*.jar | grep -q 'com/simdilim/bot/client/BotClient\$BotRenderer.class'
+          jar tf build/libs/simdilim_bot-*.jar | grep -q 'assets/simdilim_bot/textures/entity/bot.png'
+          python3 -c "import struct; data=open('simdilim_bot_skin.png','rb').read(24); assert data[:8] == b'\\x89PNG\\r\\n\\x1a\\n' and struct.unpack('>II', data[16:24]) == (64,64)"
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
-          name: simdilim-bot
-          path: build/libs/*.jar
+          name: simdilim-bot-deliverables
+          path: build/libs/*
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/libs/*.jar
+          files: build/libs/*

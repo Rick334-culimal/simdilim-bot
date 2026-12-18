@@ -6,5 +6,17 @@
   "screen.simdilim_bot.inventory": "Bot Inventory",
   "screen.simdilim_bot.execute": "Execute",
   "screen.simdilim_bot.stop": "Stop",
-  "screen.simdilim_bot.status": "Status"
+  "screen.simdilim_bot.status": "Status",
+  "screen.simdilim_bot.follow": "FOLLOW",
+  "screen.simdilim_bot.wait": "WAIT",
+  "screen.simdilim_bot.inventory": "INVENTORY",
+  "screen.simdilim_bot.tasks": "TASKS",
+  "screen.simdilim_bot.mode": "MODE",
+  "screen.simdilim_bot.close": "CLOSE",
+  "screen.simdilim_bot.take_items": "TAKE ITEMS",
+  "screen.simdilim_bot.drop_items": "DROP ITEMS",
+  "screen.simdilim_bot.refresh": "REFRESH",
+  "screen.simdilim_bot.back": "BACK",
+  "screen.simdilim_bot.start_task": "START TASK",
+  "screen.simdilim_bot.stop_task": "STOP TASK"
 }
