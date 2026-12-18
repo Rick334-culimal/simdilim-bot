@@ -244,7 +244,7 @@ public class BotEntity extends PathfinderMob {
         if (slot < 0 || slot >= inventory.getContainerSize()) return false;
         ItemStack stack = inventory.removeItem(slot, inventory.getItem(slot).getCount());
         if (stack.isEmpty()) return false;
-        if (spawnAtLocation(stack) == null) {
+        if (!(level() instanceof ServerLevel serverLevel) || spawnAtLocation(serverLevel, stack) == null) {
             inventory.setItem(slot, stack);
             return false;
         }
@@ -533,7 +533,7 @@ public class BotEntity extends PathfinderMob {
         setTask(input.getString("Task").orElse(""));
         mode = input.getString("Mode").orElse("wait");
         taskType = input.getString("TaskType").orElse("");
-        taskComplete = input.getBoolean("TaskComplete").orElse(false);
+        taskComplete = input.getBooleanOr("TaskComplete", false);
         entityData.set(HUNGER, Math.max(0, Math.min(20, input.getInt("Hunger").orElse(20))));
         input.getString("Owner").ifPresent(owner -> {
             try {

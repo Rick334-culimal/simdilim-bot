@@ -6,6 +6,7 @@ import com.simdilim.bot.menu.BotMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.model.HumanoidModel;
@@ -225,10 +226,10 @@ public class BotClient {
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
             if (this.menu.getPage() == 1) {
-                int localX = (int) mouseX - this.leftPos - 8;
-                int localY = (int) mouseY - this.topPos - 36;
+                int localX = (int) event.x() - this.leftPos - 8;
+                int localY = (int) event.y() - this.topPos - 36;
                 if (localX >= 0 && localX < 162 && localY >= 0 && localY < 54) {
                     int column = localX / 18;
                     int row = localY / 18;
@@ -238,7 +239,7 @@ public class BotClient {
                     }
                 }
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubleClick);
         }
 
         @Override
@@ -301,7 +302,7 @@ public class BotClient {
                 graphics.drawString(font, "BOT", leftPos + 8, topPos + 25, 0xFF00E5C7, false);
                 graphics.drawString(font, "OYUNCU ENVANTERİ", leftPos + 8, topPos + 91, 0xFFAABBC5, false);
                 renderBotPreview(graphics, partialTick);
-                renderEquipmentSlots(graphics, mouseX, mouseY);
+                renderEquipmentSlots(graphics);
                 graphics.drawString(font, "Seçili yuva: " + (selectedInventorySlot + 1),
                         leftPos + 172, topPos + 110, 0xFFAABBC5, false);
             } else if (menu.getPage() == 2) {
@@ -334,7 +335,7 @@ public class BotClient {
             graphics.nextStratum();
         }
 
-        private void renderEquipmentSlots(GuiGraphics graphics, int mouseX, int mouseY) {
+        private void renderEquipmentSlots(GuiGraphics graphics) {
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
                     EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
             for (int i = 0; i < slots.length; i++) {
@@ -344,10 +345,6 @@ public class BotClient {
                 graphics.fill(x, y, x + 17, y + 1, 0xFF00E5C7);
                 ItemStack stack = menu.getBot().getItemBySlot(slots[i]);
                 if (!stack.isEmpty()) graphics.renderItem(stack, x, y);
-                if (mouseX >= x && mouseX < x + 17 && mouseY >= y && mouseY < y + 17) {
-                    if (stack.isEmpty()) graphics.renderTooltip(font, Component.literal(slots[i].getName()), mouseX, mouseY);
-                    else graphics.renderTooltip(font, stack, mouseX, mouseY);
-                }
             }
         }
     }
